@@ -1,10 +1,10 @@
-# uiuifree-gmaps-geocoder
+# gmaps-geocoder
 
-[![crates.io](https://img.shields.io/crates/v/uiuifree-gmaps-geocoder.svg)](https://crates.io/crates/uiuifree-gmaps-geocoder)
-[![docs.rs](https://img.shields.io/docsrs/uiuifree-gmaps-geocoder)](https://docs.rs/uiuifree-gmaps-geocoder)
+[![crates.io](https://img.shields.io/crates/v/gmaps-geocoder.svg)](https://crates.io/crates/gmaps-geocoder)
+[![docs.rs](https://img.shields.io/docsrs/gmaps-geocoder)](https://docs.rs/gmaps-geocoder)
 [![CI](https://github.com/uiuifree/rust-gmaps-geocoder/actions/workflows/ci.yml/badge.svg)](https://github.com/uiuifree/rust-gmaps-geocoder/actions/workflows/ci.yml)
 [![MSRV 1.88](https://img.shields.io/badge/MSRV-1.88-blue.svg)](https://blog.rust-lang.org/)
-[![license: MIT](https://img.shields.io/crates/l/uiuifree-gmaps-geocoder.svg)](LICENSE)
+[![license: MIT](https://img.shields.io/crates/l/gmaps-geocoder.svg)](LICENSE)
 
 **Async Rust client for the Google Maps Geocoding API.** Convert an address into
 latitude/longitude (forward geocoding), coordinates into an address (reverse geocoding),
@@ -13,11 +13,15 @@ never leaks into logs. The [`v4`](#geocoding-api-v4-no-api-key) module calls Geo
 which also accepts an OAuth token, so a team can geocode with each member's own Google login
 instead of a shared key.
 
-[日本語 README](README.ja.md) · [API documentation](https://docs.rs/uiuifree-gmaps-geocoder) · [llms.txt](llms.txt) · [Changelog](CHANGELOG.md)
+> Formerly published as `uiuifree-gmaps-geocoder` (0.1–0.2). From 0.3 the crate is
+> `gmaps-geocoder`: change the dependency name and `use uiuifree_gmaps_geocoder` to
+> `use gmaps_geocoder`.
 
-Geocoding **only**: this crate covers the classic `/maps/api/geocode/json` endpoint and the
-v4 address lookup (`/v4/geocode/address`) and nothing else — no Places, Routes, Static Maps,
-or map rendering. If you want the whole
+[日本語 README](README.ja.md) · [API documentation](https://docs.rs/gmaps-geocoder) · [llms.txt](llms.txt) · [Changelog](CHANGELOG.md)
+
+Geocoding **only**: this crate covers the classic `/maps/api/geocode/json` endpoint and every
+stable Geocoding API v4 method (`/v4/geocode/address`, `/location`, `/places`,
+`/destinations`) and nothing else — no Places, Routes, Static Maps, or map rendering. If you want the whole
 Google Maps Platform surface, use a full-platform client instead.
 
 ```rust
@@ -44,8 +48,7 @@ println!("{}, {}", loc.lat, loc.lng); // 37.4224764, -122.0842499
 
 ## Why this crate
 
-**Complete coverage of the classic Geocoding API, and nothing else.** (The
-[v4 module](#geocoding-api-v4-no-api-key) covers v4's address lookup only.)
+**Complete coverage of the Geocoding API — classic and v4 — and nothing else.**
 
 - **Three lookups** — address → coordinates (forward), coordinates → address (reverse),
   Place ID → address & coordinates.
@@ -73,14 +76,14 @@ println!("{}, {}", loc.lat, loc.lng); // 37.4224764, -122.0842499
 ## Install
 
 ```sh
-cargo add uiuifree-gmaps-geocoder tokio --features tokio/macros,tokio/rt-multi-thread
+cargo add gmaps-geocoder tokio --features tokio/macros,tokio/rt-multi-thread
 ```
 
 Or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-uiuifree-gmaps-geocoder = "0.2"
+gmaps-geocoder = "0.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -92,10 +95,10 @@ Requests are billed by Google per request.
 ## Quick start
 
 ```rust
-use uiuifree_gmaps_geocoder::GeocodingClient;
+use gmaps_geocoder::GeocodingClient;
 
 #[tokio::main]
-async fn main() -> Result<(), uiuifree_gmaps_geocoder::Error> {
+async fn main() -> Result<(), gmaps_geocoder::Error> {
     let client = GeocodingClient::new(std::env::var("GOOGLE_MAPS_API_KEY").unwrap());
 
     // Address -> coordinates
@@ -136,7 +139,7 @@ client.geocode_place_id("ChIJN1t_tDeuEmsRUsoyG83frY4").await?;         // Place 
 ### Pick the most accurate result
 
 ```rust
-use uiuifree_gmaps_geocoder::most_precise;
+use gmaps_geocoder::most_precise;
 
 // Best of ROOFTOP > RANGE_INTERPOLATED > GEOMETRIC_CENTER > APPROXIMATE
 // (ties keep Google's ordering, so the first one wins).
@@ -149,7 +152,7 @@ let street_level = results.iter().any(|r| r.geometry.location_type.is_street_lev
 ### All request parameters
 
 ```rust
-use uiuifree_gmaps_geocoder::{Bounds, Component, GeocodeRequest, GeocodingClient, LatLng, LocationType};
+use gmaps_geocoder::{Bounds, Component, GeocodeRequest, GeocodingClient, LatLng, LocationType};
 
 let client = GeocodingClient::new("YOUR_API_KEY");
 
@@ -222,7 +225,7 @@ let client = GeocodingClient::with_http_client("YOUR_API_KEY", http);
 ### Handle errors
 
 ```rust
-use uiuifree_gmaps_geocoder::{Error, GeocodeStatus};
+use gmaps_geocoder::{Error, GeocodeStatus};
 
 match client.geocode(address).await {
     Ok(results) if results.is_empty() => { /* ZERO_RESULTS: no match, not an error */ }
@@ -242,9 +245,17 @@ The classic endpoint accepts API keys only. Geocoding API v4 also accepts an **O
 access token**, so nobody has to share a key: each person logs in with their own Google
 account and impersonates a service account. On Cloud Run the runtime's own service account
 is used; in CI (e.g. GitHub Actions) set up Workload Identity Federation.
-`uiuifree_gmaps_geocoder::v4` covers v4's **address lookup (forward geocoding) only** —
-v4's reverse geocoding and Place lookup are not in this crate, and the request takes
-`languageCode` and `regionCode`.
+`gmaps_geocoder::v4` covers **every stable v4 method**:
+
+| Lookup | Method | Request builder |
+| --- | --- | --- |
+| Address → coordinates | `geocode_address` | `AddressRequest::new / japan / postal` + `.language_code / .region_code / .location_bias` |
+| Coordinates → address | `geocode_location` | `LocationRequest::new(lat, lng)` + `.language_code / .region_code / .result_type / .granularity` |
+| Place ID → address and coordinates | `geocode_place` | `PlaceRequest::new(place_id)` + `.language_code / .region_code` |
+| Destinations: entrances, navigation points (drop-off, pick-up, parking), landmarks | `search_destinations` | `DestinationsRequest::place / address / postal / location` + `.travel_mode / .place_filter / .field_mask` |
+
+`search_destinations` always sends a field mask (`*` unless you set one) — the method has no
+default response fields and rejects a request without one.
 
 **The crate does not fetch tokens.** Pass the headers your auth library produces — for
 example [`google-cloud-auth`](https://crates.io/crates/google-cloud-auth), whose
@@ -256,7 +267,7 @@ your dependencies); `google-cloud-auth` needs Rust 1.91+ (this crate itself need
 ```rust
 // Inside an async fn returning Result<_, Box<dyn std::error::Error>>.
 use google_cloud_auth::credentials::{impersonated, Builder, CacheableResource};
-use uiuifree_gmaps_geocoder::v4::{most_precise, AddressRequest, Auth, Client};
+use gmaps_geocoder::v4::{most_precise, AddressRequest, Auth, Client};
 
 // Your own login (`gcloud auth application-default login`), impersonating the service account.
 let me = Builder::default().build()?;
@@ -296,11 +307,11 @@ How v4 differs from the classic module:
 | | Classic (`GeocodingClient`) | v4 (`v4::Client`) |
 | --- | --- | --- |
 | Auth | API key | API key or OAuth token (`Auth`) |
-| Lookups | forward, reverse, Place ID | forward (`geocode_address`) |
+| Lookups | forward, reverse, Place ID | forward, reverse, Place ID, destinations |
 | Coordinates | `location().lat` / `.lng` | `location.latitude` / `.longitude` |
 | Accuracy | `LocationType` | `Granularity` (`ROOFTOP`, `RANGE_INTERPOLATED`, `GEOMETRIC_CENTER`, `APPROXIMATE`, unknown → `Other`) |
 | `partial_match` | yes | not returned — compare the result's components with your input yourself |
-| No match | `Ok(vec![])` | `Ok(vec![])` |
+| No match | `Ok(vec![])` | address / destinations: `Ok(vec![])`; location: empty `results`; Place ID: `Err(Error::Rpc)` from Google |
 | Failures | `Error::Api` with a `status` | `Error::Rpc` with the HTTP status and `google.rpc.Status` |
 
 ## API reference at a glance
@@ -324,9 +335,12 @@ How v4 differs from the classic module:
 | `Error::is_retryable()` | Whether backing off and trying again could help |
 | `v4::Client::new()` / `::with_http_client(reqwest::Client)` / `.with_base_url(url)` | v4 client (10s timeout by default) |
 | `v4::Client::geocode_address(&Auth, &AddressRequest)` | v4 forward geocoding → `Result<Vec<v4::GeocodeResult>, Error>` |
+| `v4::Client::geocode_location(&Auth, &LocationRequest)` | v4 reverse geocoding → `Result<v4::GeocodeLocationResponse, Error>` (results + Plus Code) |
+| `v4::Client::geocode_place(&Auth, &PlaceRequest)` | v4 Place ID lookup → `Result<v4::GeocodeResult, Error>` |
+| `v4::Client::search_destinations(&Auth, &DestinationsRequest)` | v4 destinations → `Result<Vec<v4::Destination>, Error>` |
 | `v4::Auth::Headers(HeaderMap)` / `v4::Auth::ApiKey(key)` | OAuth headers from your auth library, or an API key |
-| `v4::AddressRequest::new / japan` + `.language_code / .region_code` | v4 request (`japan` = `languageCode=ja`, `regionCode=jp`) |
-| `v4::GeocodeResult::component(type)` / `v4::most_precise(&results)` | Address component by type / the most accurate result |
+| `v4::AddressRequest::new / japan / postal` + `.language_code / .region_code / .location_bias` | v4 address request (`japan` = `languageCode=ja`, `regionCode=jp`; `postal` takes a `v4::PostalAddress`) |
+| `v4::GeocodeResult::component(type)` / `v4::PlaceView::component(type)` / `v4::most_precise(&results)` | Address component by type / the most accurate result |
 
 ## Behavior: statuses and errors
 
@@ -339,7 +353,7 @@ How v4 differs from the classic module:
 | `REQUEST_DENIED`, `INVALID_REQUEST`, `OVER_DAILY_LIMIT` | `Err(Error::Api)`, `is_retryable() == false` — retrying cannot fix these |
 | v4: HTTP 429, 500, 502, 503, 504 | `Err(Error::Rpc)`, `is_retryable() == true` |
 | v4: other HTTP errors (401 expired token, 403 API not enabled / no permission, 400, a redirect, …) | `Err(Error::Rpc)`, `is_retryable() == false` |
-| v4: request cannot be built (empty address, base URL, malformed API key) | `Err(Error::BuildRequest)`, `is_retryable() == false` — nothing was sent |
+| v4: request cannot be built (empty address / postal address / place ID / field mask, non-finite coordinates, `place_filter` on a non-location destinations query, base URL, malformed API key) | `Err(Error::BuildRequest)`, `is_retryable() == false` — nothing was sent |
 
 - **No retry policy.** Nothing is retried, queued or cached on your behalf; every failure
   reaches you on the first attempt. (`reqwest` below this crate still replays a request the
@@ -438,7 +452,7 @@ Tokio — `reqwest` requires it. The crate itself does not depend on `tokio` dir
 ### How do I test code that uses this crate without calling Google?
 
 Point the client at a mock server: `GeocodingClient::new(key).with_base_url(mock.uri())`
-(v4: `v4::Client::new().with_base_url(format!("{}/v4/geocode/address", mock.uri()))`).
+(v4: `v4::Client::new().with_base_url(mock.uri())` — the API root; method paths are appended).
 That is exactly how this crate's own `tests/http.rs` and `tests/http_v4.rs` work
 (wiremock, no network).
 

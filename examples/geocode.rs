@@ -6,7 +6,7 @@
 //! ```
 //! This is the only place in the repository that calls Google; the test suite runs
 //! entirely against a mock server.
-use uiuifree_gmaps_geocoder::GeocodingClient;
+use gmaps_geocoder::GeocodingClient;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

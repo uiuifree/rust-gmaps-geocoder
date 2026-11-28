@@ -16,8 +16,8 @@
 //!
 //! Set `GOOGLE_CLOUD_QUOTA_PROJECT` as well when the token is a user's own (not a service
 //! account's): it is sent as `x-goog-user-project`, the project billed for the call.
+use gmaps_geocoder::v4::{most_precise, AddressRequest, Auth, Client};
 use reqwest::header::{HeaderMap, HeaderValue};
-use uiuifree_gmaps_geocoder::v4::{most_precise, AddressRequest, Auth, Client};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

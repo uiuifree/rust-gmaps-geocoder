@@ -11,8 +11,8 @@ use thiserror::Error;
 /// without a breaking change.
 ///
 /// ```no_run
-/// # async fn run(client: &uiuifree_gmaps_geocoder::GeocodingClient, address: &str) {
-/// use uiuifree_gmaps_geocoder::{Error, GeocodeStatus};
+/// # async fn run(client: &gmaps_geocoder::GeocodingClient, address: &str) {
+/// use gmaps_geocoder::{Error, GeocodeStatus};
 ///
 /// match client.geocode(address).await {
 ///     Ok(results) if results.is_empty() => { /* no match — not an error */ }
@@ -71,9 +71,10 @@ pub enum Error {
         message: String,
     },
 
-    /// [v4](crate::v4) only: the request could not be built (the address is empty, the base
-    /// URL cannot take a path segment, or the API key is not a valid header value). Nothing
-    /// was sent. Never retryable.
+    /// [v4](crate::v4) only: the request could not be built — an empty address, postal
+    /// address, place ID or field mask; non-finite coordinates; a `place_filter` on a
+    /// destinations query that is not a location; a base URL that cannot take a path; or an
+    /// API key that is not a valid header value. Nothing was sent. Never retryable.
     #[error("could not build the geocoding request: {0}")]
     BuildRequest(String),
 }

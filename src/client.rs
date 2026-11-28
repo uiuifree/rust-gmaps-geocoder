@@ -24,8 +24,8 @@ const DEFAULT_BASE_URL: &str = "https://maps.googleapis.com/maps/api/geocode/jso
 /// `Debug` prints the API key as `[REDACTED]`.
 ///
 /// ```no_run
-/// # async fn run() -> Result<(), uiuifree_gmaps_geocoder::Error> {
-/// use uiuifree_gmaps_geocoder::GeocodingClient;
+/// # async fn run() -> Result<(), gmaps_geocoder::Error> {
+/// use gmaps_geocoder::GeocodingClient;
 /// let client = GeocodingClient::new("YOUR_API_KEY");
 /// let results = client.geocode("東京都渋谷区道玄坂1-1-1").await?;
 /// if let Some(first) = results.first() {
@@ -94,7 +94,7 @@ impl GeocodingClient {
     /// speaks the same JSON.
     ///
     /// ```no_run
-    /// # use uiuifree_gmaps_geocoder::GeocodingClient;
+    /// # use gmaps_geocoder::GeocodingClient;
     /// # let mock_server_uri = "http://127.0.0.1:8080";
     /// // Point the client at a wiremock/httpmock server and no request leaves the machine.
     /// let client = GeocodingClient::new("TEST_KEY").with_base_url(mock_server_uri);
@@ -118,9 +118,9 @@ impl GeocodingClient {
     /// whether to try again.
     ///
     /// ```no_run
-    /// # async fn run(client: &uiuifree_gmaps_geocoder::GeocodingClient) -> Result<(), uiuifree_gmaps_geocoder::Error> {
+    /// # async fn run(client: &gmaps_geocoder::GeocodingClient) -> Result<(), gmaps_geocoder::Error> {
     /// let results = client.geocode("1600 Amphitheatre Parkway, Mountain View, CA").await?;
-    /// let Some(best) = uiuifree_gmaps_geocoder::most_precise(&results) else {
+    /// let Some(best) = gmaps_geocoder::most_precise(&results) else {
     ///     return Ok(()); // no match
     /// };
     /// println!("{}, {}", best.location().lat, best.location().lng);
@@ -143,7 +143,7 @@ impl GeocodingClient {
     /// Same as [`geocode`](Self::geocode).
     ///
     /// ```no_run
-    /// # async fn run(client: &uiuifree_gmaps_geocoder::GeocodingClient) -> Result<(), uiuifree_gmaps_geocoder::Error> {
+    /// # async fn run(client: &gmaps_geocoder::GeocodingClient) -> Result<(), gmaps_geocoder::Error> {
     /// for r in client.reverse_geocode(35.6580, 139.6994).await? {
     ///     println!("{}", r.formatted_address);
     /// }
@@ -176,8 +176,8 @@ impl GeocodingClient {
     /// Same as [`geocode`](Self::geocode).
     ///
     /// ```no_run
-    /// # async fn run() -> Result<(), uiuifree_gmaps_geocoder::Error> {
-    /// use uiuifree_gmaps_geocoder::{Component, GeocodeRequest, GeocodingClient};
+    /// # async fn run() -> Result<(), gmaps_geocoder::Error> {
+    /// use gmaps_geocoder::{Component, GeocodeRequest, GeocodingClient};
     /// let client = GeocodingClient::new("YOUR_API_KEY");
     /// let req = GeocodeRequest::address("道玄坂")
     ///     .language("ja")
@@ -238,8 +238,8 @@ fn interpret(response: GeocodeResponse) -> Result<GeocodeResponse, Error> {
 /// Google.
 ///
 /// ```no_run
-/// # async fn run(client: &uiuifree_gmaps_geocoder::GeocodingClient) -> Result<(), uiuifree_gmaps_geocoder::Error> {
-/// use uiuifree_gmaps_geocoder::{Bounds, Component, GeocodeRequest, LatLng};
+/// # async fn run(client: &gmaps_geocoder::GeocodingClient) -> Result<(), gmaps_geocoder::Error> {
+/// use gmaps_geocoder::{Bounds, Component, GeocodeRequest, LatLng};
 ///
 /// let tokyo = Bounds {
 ///     southwest: LatLng { lat: 35.5, lng: 139.5 },
@@ -292,8 +292,8 @@ impl<'a> GeocodeRequest<'a> {
     /// same-spelled places abroad are filtered out.
     ///
     /// ```no_run
-    /// # async fn run(client: &uiuifree_gmaps_geocoder::GeocodingClient) -> Result<(), uiuifree_gmaps_geocoder::Error> {
-    /// use uiuifree_gmaps_geocoder::GeocodeRequest;
+    /// # async fn run(client: &gmaps_geocoder::GeocodingClient) -> Result<(), gmaps_geocoder::Error> {
+    /// use gmaps_geocoder::GeocodeRequest;
     /// let results = client.send(GeocodeRequest::japan("東京都渋谷区渋谷2-24-12")).await?;
     /// # let _ = results;
     /// # Ok(())

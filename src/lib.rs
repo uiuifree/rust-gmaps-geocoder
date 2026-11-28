@@ -1,8 +1,9 @@
 //! Async Rust client for the [Google Maps Geocoding API][geocoding-api] — and nothing else.
 //!
 //! The classic endpoint (`/maps/api/geocode/json`, API key only) has three lookups; the
-//! [`v4`] module covers Geocoding API v4's address lookup, which also accepts an OAuth
-//! token, so a team can geocode with each member's own Google login instead of a shared key.
+//! [`v4`] module covers every stable Geocoding API v4 method (address, location, place and
+//! destinations lookups). v4 also accepts an OAuth token, so a team can geocode with each
+//! member's own Google login instead of a shared key.
 //!
 //! Classic endpoint:
 //!
@@ -19,10 +20,10 @@
 //! # Quick start
 //!
 //! ```no_run
-//! use uiuifree_gmaps_geocoder::GeocodingClient;
+//! use gmaps_geocoder::GeocodingClient;
 //!
 //! #[tokio::main]
-//! async fn main() -> Result<(), uiuifree_gmaps_geocoder::Error> {
+//! async fn main() -> Result<(), gmaps_geocoder::Error> {
 //!     let client = GeocodingClient::new(std::env::var("GOOGLE_MAPS_API_KEY").unwrap());
 //!
 //!     // Address → coordinates
@@ -49,8 +50,8 @@
 //! [`extra_computations`](GeocodeRequest::address_descriptors).
 //!
 //! ```no_run
-//! # async fn run() -> Result<(), uiuifree_gmaps_geocoder::Error> {
-//! use uiuifree_gmaps_geocoder::{GeocodeRequest, GeocodingClient, LocationType};
+//! # async fn run() -> Result<(), gmaps_geocoder::Error> {
+//! use gmaps_geocoder::{GeocodeRequest, GeocodingClient, LocationType};
 //!
 //! let client = GeocodingClient::new("YOUR_API_KEY");
 //!
@@ -75,7 +76,7 @@
 //! Every field Google returns is on [`GeocodeResult`]; the common ones have helpers.
 //!
 //! ```
-//! use uiuifree_gmaps_geocoder::{most_precise, GeocodeResult};
+//! use gmaps_geocoder::{most_precise, GeocodeResult};
 //!
 //! fn summarize(results: &[GeocodeResult]) {
 //!     // Most accurate hit: ROOFTOP > RANGE_INTERPOLATED > GEOMETRIC_CENTER > APPROXIMATE.
@@ -106,7 +107,7 @@
 //! | `REQUEST_DENIED`, `INVALID_REQUEST`, `OVER_DAILY_LIMIT` | [`Error::Api`] — retrying will not help |
 //! | v4: HTTP 429, 500, 502, 503, 504 | [`Error::Rpc`] — worth retrying |
 //! | v4: any other non-success status (401, 403, 400, a redirect, …) | [`Error::Rpc`] — retrying will not help |
-//! | v4: empty address, unusable base URL or API key | [`Error::BuildRequest`] — nothing was sent |
+//! | v4: empty address / place ID / field mask, unusable base URL or API key | [`Error::BuildRequest`] — nothing was sent |
 //!
 //! **This crate has no retry policy.** Every failure above reaches you on the first attempt:
 //! backoff, jitter, queueing and quota control belong to the caller, which is where the
