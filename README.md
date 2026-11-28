@@ -80,7 +80,7 @@ Or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-uiuifree-gmaps-geocoder = "0.1"
+uiuifree-gmaps-geocoder = "0.2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 

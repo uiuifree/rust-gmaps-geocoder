@@ -66,7 +66,7 @@ cargo add uiuifree-gmaps-geocoder tokio --features tokio/macros,tokio/rt-multi-t
 
 ```toml
 [dependencies]
-uiuifree-gmaps-geocoder = "0.1"
+uiuifree-gmaps-geocoder = "0.2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
