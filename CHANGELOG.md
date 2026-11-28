@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
 ### Changed
 
 - **互換性の変更:** crate 名を `uiuifree-gmaps-geocoder` から `gmaps-geocoder` に変えた。
@@ -129,7 +131,8 @@
 - `extra_computations=BUILDING_AND_ENTRANCES`（建物外形・入口ベータ）未対応
 - キャッシュなし（同一住所の再問い合わせ抑制・課金管理は呼び出し側の責務）
 
-[Unreleased]: https://github.com/uiuifree/rust-gmaps-geocoder/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/uiuifree/rust-gmaps-geocoder/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/uiuifree/rust-gmaps-geocoder/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/uiuifree/rust-gmaps-geocoder/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/uiuifree/rust-gmaps-geocoder/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/uiuifree/rust-gmaps-geocoder/releases/tag/v0.1.0
