@@ -1,6 +1,6 @@
 [package]
 name = "uiuifree-gmaps-geocoder"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 # 実測値: 依存（cpufeatures 0.3 が edition2024、idna_adapter が 1.86+）の下限から決定。CI の MSRV ジョブと一致させること
 rust-version = "1.88"
