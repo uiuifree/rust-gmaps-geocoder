@@ -156,7 +156,7 @@ impl GeocodeResult {
     /// not cover, such as `route`, `premise` or `sublocality_level_1`.
     ///
     /// ```
-    /// # use uiuifree_gmaps_geocoder::GeocodeResult;
+    /// # use gmaps_geocoder::GeocodeResult;
     /// # fn f(r: &GeocodeResult) {
     /// let ward = r.component("sublocality_level_1").map(|c| c.long_name.as_str());
     /// let street = r.component("route").map(|c| c.long_name.as_str());
@@ -206,8 +206,8 @@ impl GeocodeResult {
 /// empty slice, which is what a `ZERO_RESULTS` lookup gives you.
 ///
 /// ```no_run
-/// # async fn run(client: &uiuifree_gmaps_geocoder::GeocodingClient) -> Result<(), uiuifree_gmaps_geocoder::Error> {
-/// use uiuifree_gmaps_geocoder::most_precise;
+/// # async fn run(client: &gmaps_geocoder::GeocodingClient) -> Result<(), gmaps_geocoder::Error> {
+/// use gmaps_geocoder::most_precise;
 ///
 /// let results = client.geocode("東京都渋谷区道玄坂1-1-1").await?;
 /// if let Some(best) = most_precise(&results) {

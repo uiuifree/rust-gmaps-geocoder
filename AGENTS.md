@@ -5,12 +5,13 @@ AIエージェント・コントリビューター向けの開発ガイド。
 ## プロジェクト概要
 
 Google Maps Platform の Geocoding API（住所→座標・座標→住所・Place ID→住所）だけを扱う非同期クライアント。
-従来のエンドポイント（API キーのみ）に加え、`v4` モジュールで Geocoding API v4 の住所検索
-（API キーか OAuth のトークン）を扱う。ほかの Maps API（Places / Routes / Static Maps 等）は入れない。
+従来のエンドポイント（API キーのみ）に加え、`v4` モジュールで Geocoding API v4 の正式版のメソッドすべて
+（住所・座標・Place ID・行き先。API キーか OAuth のトークン）を扱う。crate 名は 0.3 から `gmaps-geocoder`（0.2 までは `uiuifree-gmaps-geocoder`）。ほかの Maps API（Places / Routes / Static Maps 等）は入れない。
 
 - 依存は `reqwest`（rustls）/ `serde` / `serde_json` / `thiserror` に留める
 - 公開 API は `GeocodingClient` + `GeocodeRequest`（ビルダ）+ 結果型（`GeocodeResult` ほか）に集約する。
-  v4 は `v4` モジュールに閉じる（`v4::Client` / `v4::Auth` / `v4::AddressRequest` / 結果型）
+  v4 は `v4` モジュールに閉じる（`v4::Client` / `v4::Auth` / リクエスト4種 / 結果型）。
+  v4 に正式版のメソッドが増えたら足す（v4beta / v4alpha の項目は入れない）
 - **トークンの取得・更新をクレートに入れない**（v4）。呼び出し側が認証ライブラリ
   （google-cloud-auth など）で作ったヘッダーを `Auth::Headers` で渡す。依存に認証ライブラリを足さない
 - `status` が `OK` / `ZERO_RESULTS` 以外は `Error` にする（成功扱いにしない）
@@ -47,7 +48,9 @@ cargo test --test live_v4 -- --ignored --nocapture   # v4 のライブテスト�
 - `src/types.rs` — `GeocodeStatus` / `LocationType`（`precision_rank` / `is_street_level`）/ `Component`
 - `src/model.rs` — レスポンスの型・住所要素ヘルパー・`most_precise`
 - `src/error.rs` — `Error`（`is_retryable`。v4 の失敗は `Rpc` / `BuildRequest`）
-- `src/v4.rs` — Geocoding API v4 の住所検索（`Client` / `Auth` / `AddressRequest` / 結果型 / `Granularity`）
+- `src/v4/mod.rs` — Geocoding API v4 のクライアント（`Client` / `Auth`・4メソッド・クエリと本文の組み立て）
+- `src/v4/request.rs` — v4 のリクエスト（`AddressRequest` / `LocationRequest` / `PlaceRequest` / `DestinationsRequest`）
+- `src/v4/model.rs` — v4 のレスポンスの型と列挙（未知の値は `Other`）
 - `tests/http.rs` — モックサーバーでの結合テスト
 - `tests/http_v4.rs` — v4 のモックサーバーでの結合テスト（パスのエンコード・認証ヘッダー・エラーの分類）
 - `tests/live.rs` — 実 API に対するライブテスト（全て `#[ignore]`。`--ignored` を付けたときだけ走る）

@@ -3,7 +3,7 @@
 //! 1回の呼び出しが**ちょうど1リクエスト**であること・エラーの分類・クエリパラメータが
 //! Google 互換の形でサーバに届くか（`|` のパーセントエンコードがデコードされるか）を、
 //! モックサーバ視点で固定化する。
-use uiuifree_gmaps_geocoder::{
+use gmaps_geocoder::{
     Bounds, Component, Error, GeocodeRequest, GeocodeStatus, GeocodingClient, LatLng, LocationType,
 };
 use wiremock::matchers::{method, path, query_param};

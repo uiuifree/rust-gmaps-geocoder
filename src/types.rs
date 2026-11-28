@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 /// [status-codes]: https://developers.google.com/maps/documentation/geocoding/requests-geocoding#StatusCodes
 ///
 /// ```
-/// use uiuifree_gmaps_geocoder::GeocodeStatus;
+/// use gmaps_geocoder::GeocodeStatus;
 ///
 /// assert_eq!(GeocodeStatus::from("OK".to_string()), GeocodeStatus::Ok);
 /// assert_eq!(GeocodeStatus::Ok.as_str(), "OK");
@@ -114,7 +114,7 @@ impl std::fmt::Display for GeocodeStatus {
 /// [location-types]: https://developers.google.com/maps/documentation/geocoding/requests-geocoding#results
 ///
 /// ```
-/// use uiuifree_gmaps_geocoder::LocationType;
+/// use gmaps_geocoder::LocationType;
 ///
 /// assert!(LocationType::Rooftop.is_street_level());
 /// assert!(!LocationType::Approximate.is_street_level());
@@ -209,8 +209,8 @@ impl std::fmt::Display for LocationType {
 /// [components]: https://developers.google.com/maps/documentation/geocoding/requests-geocoding#component-filtering
 ///
 /// ```no_run
-/// # async fn run(client: &uiuifree_gmaps_geocoder::GeocodingClient) -> Result<(), uiuifree_gmaps_geocoder::Error> {
-/// use uiuifree_gmaps_geocoder::{Component, GeocodeRequest};
+/// # async fn run(client: &gmaps_geocoder::GeocodingClient) -> Result<(), gmaps_geocoder::Error> {
+/// use gmaps_geocoder::{Component, GeocodeRequest};
 ///
 /// // components=country:JP|locality:渋谷区
 /// let req = GeocodeRequest::address("道玄坂")

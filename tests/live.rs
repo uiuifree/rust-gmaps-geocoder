@@ -11,7 +11,7 @@
 //! a mock server cannot: that the queries this crate builds are accepted by Google, that
 //! the responses still fit the model, and that a real `REQUEST_DENIED` keeps the key out of
 //! the error.
-use uiuifree_gmaps_geocoder::{
+use gmaps_geocoder::{
     most_precise, Component, Error, GeocodeRequest, GeocodeResponse, GeocodeStatus, GeocodingClient,
 };
 

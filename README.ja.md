@@ -1,19 +1,22 @@
-# uiuifree-gmaps-geocoder
+# gmaps-geocoder
 
-[![crates.io](https://img.shields.io/crates/v/uiuifree-gmaps-geocoder.svg)](https://crates.io/crates/uiuifree-gmaps-geocoder)
-[![docs.rs](https://img.shields.io/docsrs/uiuifree-gmaps-geocoder)](https://docs.rs/uiuifree-gmaps-geocoder)
+[![crates.io](https://img.shields.io/crates/v/gmaps-geocoder.svg)](https://crates.io/crates/gmaps-geocoder)
+[![docs.rs](https://img.shields.io/docsrs/gmaps-geocoder)](https://docs.rs/gmaps-geocoder)
 [![CI](https://github.com/uiuifree/rust-gmaps-geocoder/actions/workflows/ci.yml/badge.svg)](https://github.com/uiuifree/rust-gmaps-geocoder/actions/workflows/ci.yml)
 [![MSRV 1.88](https://img.shields.io/badge/MSRV-1.88-blue.svg)](https://blog.rust-lang.org/)
-[![license: MIT](https://img.shields.io/crates/l/uiuifree-gmaps-geocoder.svg)](LICENSE)
+[![license: MIT](https://img.shields.io/crates/l/gmaps-geocoder.svg)](LICENSE)
 
 **Google Maps Geocoding API の非同期 Rust クライアント。** 住所から緯度経度（forward）、
 座標から住所（reverse）、Place ID から両方を引く。結果は型付き、失敗は呼び出し側が判断できる形で
 返り、API キーはログに出ない。[`v4`](#geocoding-api-v4api-キーなし) モジュールは Geocoding API v4 を呼ぶ。
 v4 は OAuth のトークンも受け付けるので、チームでキーを共有せず、各自の Google ログインで引ける。
 
-[English README](README.md) · [APIドキュメント](https://docs.rs/uiuifree-gmaps-geocoder) · [llms.txt](llms.txt) · [変更履歴](CHANGELOG.md)
+> 0.1〜0.2 は `uiuifree-gmaps-geocoder` という名前で公開していた。0.3 から crate 名は
+> `gmaps-geocoder`。依存の名前と `use uiuifree_gmaps_geocoder` を `use gmaps_geocoder` に直す。
 
-**Geocoding だけ**を扱う。従来の `/maps/api/geocode/json` と v4 の住所検索（`/v4/geocode/address`）に絞っており、
+[English README](README.md) · [APIドキュメント](https://docs.rs/gmaps-geocoder) · [llms.txt](llms.txt) · [変更履歴](CHANGELOG.md)
+
+**Geocoding だけ**を扱う。従来の `/maps/api/geocode/json` と、Geocoding API v4 の正式版のメソッドすべて（`/v4/geocode/address`・`/location`・`/places`・`/destinations`）に絞っており、
 Places / Routes / Static Maps・地図描画は入れない（Google Maps Platform 全体を使いたいなら
 別のクレートのほうが合う）。
 
@@ -34,7 +37,7 @@ Places / Routes / Static Maps・地図描画は入れない（Google Maps Platfo
 
 ## このクレートの中身
 
-**従来の Geocoding API の機能は網羅し、それ以外は持たない。**（[v4 モジュール](#geocoding-api-v4api-キーなし)は v4 の住所検索だけを扱う）
+**Geocoding API（従来と v4）の機能は網羅し、それ以外は持たない。**
 
 - **3つの引き方** — 住所→座標（forward）／座標→住所（reverse）／Place ID→住所・座標
 - **全リクエストパラメータ** — `language` / `region` / `bounds`（範囲バイアス）/
@@ -59,14 +62,14 @@ Places / Routes / Static Maps・地図描画は入れない（Google Maps Platfo
 ## インストール
 
 ```sh
-cargo add uiuifree-gmaps-geocoder tokio --features tokio/macros,tokio/rt-multi-thread
+cargo add gmaps-geocoder tokio --features tokio/macros,tokio/rt-multi-thread
 ```
 
 `Cargo.toml` に直接書く場合:
 
 ```toml
 [dependencies]
-uiuifree-gmaps-geocoder = "0.2"
+gmaps-geocoder = "0.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -78,10 +81,10 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ## 使い方
 
 ```rust
-use uiuifree_gmaps_geocoder::GeocodingClient;
+use gmaps_geocoder::GeocodingClient;
 
 #[tokio::main]
-async fn main() -> Result<(), uiuifree_gmaps_geocoder::Error> {
+async fn main() -> Result<(), gmaps_geocoder::Error> {
     let client = GeocodingClient::new(std::env::var("GOOGLE_MAPS_API_KEY").unwrap());
 
     // 住所 → 座標
@@ -122,7 +125,7 @@ client.geocode_place_id("ChIJN1t_tDeuEmsRUsoyG83frY4").await?;  // Place ID → 
 ### 一番正確な1件を選ぶ
 
 ```rust
-use uiuifree_gmaps_geocoder::most_precise;
+use gmaps_geocoder::most_precise;
 
 // ROOFTOP > RANGE_INTERPOLATED > GEOMETRIC_CENTER > APPROXIMATE の順で最良を1件
 //（同順位なら Google の並び順どおり先頭が勝つ）
@@ -135,7 +138,7 @@ let street_level = results.iter().any(|r| r.geometry.location_type.is_street_lev
 ### 日本の住所
 
 ```rust
-use uiuifree_gmaps_geocoder::GeocodeRequest;
+use gmaps_geocoder::GeocodeRequest;
 
 // language=ja + region=jp + components=country:JP をまとめて適用
 let results = client.send(GeocodeRequest::japan("東京都渋谷区渋谷2-24-12")).await?;
@@ -146,7 +149,7 @@ let r = &results[0];
 ### 全パラメータ
 
 ```rust
-use uiuifree_gmaps_geocoder::{Bounds, Component, GeocodeRequest, GeocodingClient, LatLng, LocationType};
+use gmaps_geocoder::{Bounds, Component, GeocodeRequest, GeocodingClient, LatLng, LocationType};
 
 let client = GeocodingClient::new("YOUR_API_KEY");
 
@@ -209,7 +212,7 @@ let client = GeocodingClient::with_http_client("YOUR_API_KEY", http);
 ### エラーを扱う
 
 ```rust
-use uiuifree_gmaps_geocoder::{Error, GeocodeStatus};
+use gmaps_geocoder::{Error, GeocodeStatus};
 
 match client.geocode(address).await {
     Ok(results) if results.is_empty() => { /* ZERO_RESULTS: 該当なし。エラーではない */ }
@@ -229,8 +232,17 @@ match client.geocode(address).await {
 アクセストークン**も受け付けるので、キーを誰とも共有しなくてよい。各自が自分の Google アカウントで
 ログインしてサービスアカウントになりすます。Cloud Run では実行環境のサービスアカウントを使い、
 CI（GitHub Actions など）では Workload Identity 連携を設定する。
-`uiuifree_gmaps_geocoder::v4` が扱うのは v4 の**住所検索（住所→座標）だけ**。v4 の座標→住所や
-Place の検索はこのクレートに入っておらず、リクエストに指定できるのは `languageCode` と `regionCode`。
+`gmaps_geocoder::v4` は **v4 の正式版のメソッドすべて**を扱う:
+
+| 引き方 | メソッド | リクエストの作り方 |
+| --- | --- | --- |
+| 住所 → 座標 | `geocode_address` | `AddressRequest::new / japan / postal` + `.language_code / .region_code / .location_bias` |
+| 座標 → 住所 | `geocode_location` | `LocationRequest::new(lat, lng)` + `.language_code / .region_code / .result_type / .granularity` |
+| Place ID → 住所・座標 | `geocode_place` | `PlaceRequest::new(place_id)` + `.language_code / .region_code` |
+| 行き先: 入口・到着地点（乗り降り・駐車）・目印 | `search_destinations` | `DestinationsRequest::place / address / postal / location` + `.travel_mode / .place_filter / .field_mask` |
+
+`search_destinations` はいつもフィールドの指定（field mask）を送る（指定しなければ `*`）。
+このメソッドは既定で返す項目が無く、指定の無いリクエストはエラーになるため。
 
 **トークンの取得はクレートの外。** 認証ライブラリが作るヘッダーをそのまま渡す。たとえば
 [`google-cloud-auth`](https://crates.io/crates/google-cloud-auth) の `Credentials::headers` は
@@ -241,7 +253,7 @@ Place の検索はこのクレートに入っておらず、リクエストに�
 ```rust
 // Result<_, Box<dyn std::error::Error>> を返す async fn の中で
 use google_cloud_auth::credentials::{impersonated, Builder, CacheableResource};
-use uiuifree_gmaps_geocoder::v4::{most_precise, AddressRequest, Auth, Client};
+use gmaps_geocoder::v4::{most_precise, AddressRequest, Auth, Client};
 
 // 自分のログイン（gcloud auth application-default login）で、サービスアカウントになりすます
 let me = Builder::default().build()?;
@@ -280,11 +292,11 @@ Google Cloud 側の準備:
 | | 従来（`GeocodingClient`） | v4（`v4::Client`） |
 | --- | --- | --- |
 | 認証 | API キー | API キーか OAuth のトークン（`Auth`） |
-| 引き方 | 住所→座標・座標→住所・Place ID | 住所→座標（`geocode_address`） |
+| 引き方 | 住所→座標・座標→住所・Place ID | 住所→座標・座標→住所・Place ID・行き先 |
 | 座標 | `location().lat` / `.lng` | `location.latitude` / `.longitude` |
 | 精度 | `LocationType` | `Granularity`（`ROOFTOP`・`RANGE_INTERPOLATED`・`GEOMETRIC_CENTER`・`APPROXIMATE`、未知の値は `Other`） |
 | `partial_match` | あり | 返らない。結果の住所要素と入力を自分で突き合わせる |
-| 該当なし | `Ok(vec![])` | `Ok(vec![])` |
+| 該当なし | `Ok(vec![])` | 住所・行き先: `Ok(vec![])`、座標: 空の `results`、Place ID: Google の `Err(Error::Rpc)` |
 | 失敗 | `status` 付きの `Error::Api` | HTTP ステータスと `google.rpc.Status` 付きの `Error::Rpc` |
 
 ## API 早見表
@@ -308,9 +320,12 @@ Google Cloud 側の準備:
 | `Error::is_retryable()` | 待って投げ直す価値があるか |
 | `v4::Client::new()` / `::with_http_client(reqwest::Client)` / `.with_base_url(url)` | v4 のクライアント（既定は全体タイムアウト10秒） |
 | `v4::Client::geocode_address(&Auth, &AddressRequest)` | v4 の住所 → 座標 → `Result<Vec<v4::GeocodeResult>, Error>` |
+| `v4::Client::geocode_location(&Auth, &LocationRequest)` | v4 の座標 → 住所 → `Result<v4::GeocodeLocationResponse, Error>`（結果と Plus Code） |
+| `v4::Client::geocode_place(&Auth, &PlaceRequest)` | v4 の Place ID → `Result<v4::GeocodeResult, Error>` |
+| `v4::Client::search_destinations(&Auth, &DestinationsRequest)` | v4 の行き先 → `Result<Vec<v4::Destination>, Error>` |
 | `v4::Auth::Headers(HeaderMap)` / `v4::Auth::ApiKey(key)` | 認証ライブラリが作ったヘッダーか、API キー |
-| `v4::AddressRequest::new / japan` + `.language_code / .region_code` | v4 のリクエスト（`japan` = `languageCode=ja`・`regionCode=jp`） |
-| `v4::GeocodeResult::component(type)` / `v4::most_precise(&results)` | 種類を指定した住所要素 / 一番正確な1件 |
+| `v4::AddressRequest::new / japan / postal` + `.language_code / .region_code / .location_bias` | v4 の住所のリクエスト（`japan` = `languageCode=ja`・`regionCode=jp`、`postal` は `v4::PostalAddress` を渡す） |
+| `v4::GeocodeResult::component(type)` / `v4::PlaceView::component(type)` / `v4::most_precise(&results)` | 種類を指定した住所要素 / 一番正確な1件 |
 
 ## 挙動: ステータスとエラー
 
@@ -323,7 +338,7 @@ Google Cloud 側の準備:
 | `REQUEST_DENIED`・`INVALID_REQUEST`・`OVER_DAILY_LIMIT` | `Err(Error::Api)`・`is_retryable() == false`（投げ直しても直らない） |
 | v4: HTTP 429・500・502・503・504 | `Err(Error::Rpc)`・`is_retryable() == true` |
 | v4: そのほかの HTTP エラー（401 トークン切れ・403 API 未有効化や権限なし・400・リダイレクトなど） | `Err(Error::Rpc)`・`is_retryable() == false` |
-| v4: リクエストを組み立てられない（空の住所・接続先 URL・API キーの形） | `Err(Error::BuildRequest)`・`is_retryable() == false`（何も送っていない） |
+| v4: リクエストを組み立てられない（空の住所・郵便の形式の住所・Place ID・フィールドの指定、有限でない座標、座標以外の行き先の検索への `place_filter`、接続先 URL、API キーの形） | `Err(Error::BuildRequest)`・`is_retryable() == false`（何も送っていない） |
 
 - **再試行の方針を持たない。** 勝手な投げ直し・キューイング・キャッシュはせず、失敗は
   1回目でそのまま返る（クレートの下の `reqwest` は、サーバが処理前にプロトコル層で
@@ -421,7 +436,7 @@ Tokio。`reqwest` が要求する。クレート自体は `tokio` に直接依�
 ### Google を叩かずにテストするには？
 
 モックサーバーに向ける: `GeocodingClient::new(key).with_base_url(mock.uri())`
-（v4 は `v4::Client::new().with_base_url(format!("{}/v4/geocode/address", mock.uri()))`）。
+（v4 は `v4::Client::new().with_base_url(mock.uri())`。API の根元を渡し、メソッドのパスは後ろに足される）。
 このクレート自身の `tests/http.rs` と `tests/http_v4.rs` がまさにその方式（wiremock・ネットワーク不要）。
 
 ## 開発

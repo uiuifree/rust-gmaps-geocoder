@@ -6,6 +6,35 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **互換性の変更:** crate 名を `uiuifree-gmaps-geocoder` から `gmaps-geocoder` に変えた。
+  `Cargo.toml` の依存の名前と、`use uiuifree_gmaps_geocoder` を `use gmaps_geocoder` に直す。
+  従来の API（`GeocodingClient` ほか）の使い方は変わらない
+- **互換性の変更:** `v4::Client::with_base_url` は API の根元（既定 `https://geocode.googleapis.com`）を
+  受け取るようにした（0.2 では住所検索のエンドポイントそのものを渡していた）。メソッドごとのパスは後ろに足される
+- **互換性の変更:** `v4::AddressRequest` は `Eq` を実装しなくなった（範囲の優先に小数を持つため。`PartialEq` は残る）
+
+### Added
+
+- **v4 の正式版のメソッドをすべて扱う**
+  - 座標 → 住所 `v4::Client::geocode_location(&Auth, &LocationRequest)`。結果と、問い合わせた座標の
+    Plus Code を `v4::GeocodeLocationResponse` で返す。`LocationRequest::new(lat, lng)` に
+    `result_type`（場所の種類）・`granularity`（精度）で絞り込める（どちらも繰り返し指定できる）
+  - Place ID → 住所・座標 `v4::Client::geocode_place(&Auth, &PlaceRequest)`。結果は1件の
+    `v4::GeocodeResult`。ID は `ChIJ…` でも `places/ChIJ…` でもよい
+  - 行き先の検索 `v4::Client::search_destinations(&Auth, &DestinationsRequest)`。場所そのものに加えて、
+    入口（`Entrance`）・到着地点（乗り降り・駐車の `NavigationPoint`）・目印（`Landmark`）・
+    含む／含まれる場所（`PlaceView`）を `v4::Destination` で返す。Place ID・住所・郵便の形式の住所・
+    座標から探せ、移動手段（`travel_mode`）と、座標のときの絞り込み（`place_filter`）を指定できる。
+    このメソッドは返す項目の指定が必須なので、いつも `X-Goog-FieldMask` を送る（既定 `*`、`field_mask` で変更）
+- 住所検索に、郵便の形式の住所 `v4::AddressRequest::postal(&PostalAddress)` と、範囲の優先
+  `location_bias(Viewport)` を追加。`v4::PostalAddress` は `Default` を実装し、`..Default::default()` で組み立てられる
+- 行き先の検索の列挙 `StructureType` / `Addressability` / `TravelMode` / `LandmarkTag` / `EntranceTag` /
+  `NavigationPointUsage`。`Granularity` と同じく、知らない値は `Other(String)` で受ける
+- `Error::BuildRequest` の対象に、空の郵便の形式の住所・空の Place ID・空のフィールドの指定・
+  有限でない座標（NaN・無限大）・座標以外の行き先の検索への `place_filter` を追加（何も送らずに止める）
+
 ## [0.2.0] - 2026-11-28
 
 ### Added
