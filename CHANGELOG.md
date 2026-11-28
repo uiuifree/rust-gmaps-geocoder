@@ -6,6 +6,36 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Geocoding API v4 の住所検索 `v4` モジュール**（`geocode.googleapis.com/v4/geocode/address`）。
+  v4 は API キーのほかに **OAuth 2.0 のアクセストークン**を受け付けるので、キーを共有せず、
+  各自の Google ログイン（サービスアカウントへのなりすましなど）で引ける
+  - `v4::Client`（`new` = 全体タイムアウト10秒・リダイレクトに従わない / `with_http_client` /
+    `with_base_url`）と `geocode_address(&Auth, &AddressRequest)`。リダイレクトに従うと、
+    reqwest は別のホストへ移るときに `X-Goog-Api-Key` を消さずに送るため止めている。
+    `Debug` は内部の `reqwest::Client`（既定ヘッダーを含む）を表示しない
+  - `v4::Auth`: `Headers(HeaderMap)`（認証ライブラリが作ったヘッダーをそのまま送る）/
+    `ApiKey(String)`（`X-Goog-Api-Key` ヘッダーで送り、URL には載せない）。`Debug` は値を `[REDACTED]` 表示
+  - `v4::AddressRequest`（`new` / `japan` = `languageCode=ja`・`regionCode=jp` /
+    `language_code` / `region_code`）。住所はパスの1区切りとしてエンコードする（`/` を含む住所も壊れない）
+  - 結果の型 `v4::GeocodeResult`（`location` / `granularity` / `viewport` / `bounds` /
+    `formatted_address` / `postal_address` / `address_components` / `postal_code_localities` /
+    `types` / `plus_code` / `place_id`、`component(type)`）と `v4::Granularity`
+    （未知の値は `Other(String)`。`precision_rank` / `is_street_level`）、`v4::most_precise`。
+    従来の型と同じく `Serialize` + `Deserialize`（Google と同じ camelCase で書き出す）
+  - 対象は v4 の住所検索だけ（指定できるのは `languageCode` / `regionCode`）。v4 の座標→住所・
+    Place の検索は入れていない
+- `Error::Rpc { http_status, status, message }`: v4 の失敗（`google.rpc.Status`）。
+  HTTP 429・500・502・503・504 だけを再試行してよいと分類する
+- `Error::BuildRequest`: v4 のリクエストを組み立てられない（空の住所・接続先 URL・API キーの形）。
+  Google が返す `INVALID_REQUEST`（`Error::Api`）とは別物。
+  送信前に止め、再試行しない
+- 実 API の確認用 example `examples/geocode_v4.rs`（なりすましで取ったトークンで1件呼ぶ）。
+  確認に使う値（サービスアカウント・API キー）は git の管理外の `.env` に置く
+- v4 のライブテスト `tests/live_v4.rs`（全て `#[ignore]`）。リクエストの受理・日本語の住所要素・
+  該当なしが空になること・無効なトークンの非漏洩・`Serialize` の往復・未対応の項目の検出を見る
+
 ## [0.1.1] - 2026-08-23
 
 ### Added

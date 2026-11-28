@@ -9,12 +9,15 @@
 **Async Rust client for the Google Maps Geocoding API.** Convert an address into
 latitude/longitude (forward geocoding), coordinates into an address (reverse geocoding),
 or a Place ID into both — with typed responses, errors you can act on, and an API key that
-never leaks into logs.
+never leaks into logs. The [`v4`](#geocoding-api-v4-no-api-key) module calls Geocoding API v4,
+which also accepts an OAuth token, so a team can geocode with each member's own Google login
+instead of a shared key.
 
 [日本語 README](README.ja.md) · [API documentation](https://docs.rs/uiuifree-gmaps-geocoder) · [llms.txt](llms.txt) · [Changelog](CHANGELOG.md)
 
-Geocoding **only**: this crate covers the single `/maps/api/geocode/json` endpoint and
-nothing else — no Places, Routes, Static Maps, or map rendering. If you want the whole
+Geocoding **only**: this crate covers the classic `/maps/api/geocode/json` endpoint and the
+v4 address lookup (`/v4/geocode/address`) and nothing else — no Places, Routes, Static Maps,
+or map rendering. If you want the whole
 Google Maps Platform surface, use a full-platform client instead.
 
 ```rust
@@ -30,6 +33,7 @@ println!("{}, {}", loc.lat, loc.lng); // 37.4224764, -122.0842499
 - [Install](#install)
 - [Quick start](#quick-start)
 - [Cookbook](#cookbook)
+- [Geocoding API v4 (no API key)](#geocoding-api-v4-no-api-key)
 - [API reference at a glance](#api-reference-at-a-glance)
 - [Behavior: statuses and errors](#behavior-statuses-and-errors)
 - [Google Maps Platform terms you handle yourself](#google-maps-platform-terms-you-handle-yourself)
@@ -40,7 +44,8 @@ println!("{}, {}", loc.lat, loc.lng); // 37.4224764, -122.0842499
 
 ## Why this crate
 
-**Complete coverage of the Geocoding API, and nothing else.**
+**Complete coverage of the classic Geocoding API, and nothing else.** (The
+[v4 module](#geocoding-api-v4-no-api-key) covers v4's address lookup only.)
 
 - **Three lookups** — address → coordinates (forward), coordinates → address (reverse),
   Place ID → address & coordinates.
@@ -60,8 +65,8 @@ println!("{}, {}", loc.lat, loc.lng); // 37.4224764, -122.0842499
   `[REDACTED]` in `Debug`.
 - **Small dependency tree** — `reqwest` (rustls), `serde`/`serde_json`, `thiserror`.
   No OpenSSL, no proc-macro-heavy framework.
-- **Serializable results** — every model implements `Serialize` + `Deserialize`, so you
-  can store a response and replay it later.
+- **Serializable results** — every model (v4 included) implements `Serialize` +
+  `Deserialize`, so you can store a response and replay it later.
 - **First-class Japanese addresses** — `GeocodeRequest::japan(address)` applies
   `language=ja` / `region=jp` / `components=country:JP` in one call.
 
@@ -81,6 +86,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 You need a Google Maps Platform API key with the **Geocoding API** enabled
 ([get one here](https://developers.google.com/maps/documentation/geocoding/get-api-key)).
+For [v4](#geocoding-api-v4-no-api-key) you can use an OAuth token instead of a key.
 Requests are billed by Google per request.
 
 ## Quick start
@@ -230,6 +236,73 @@ match client.geocode(address).await {
 }
 ```
 
+## Geocoding API v4 (no API key)
+
+The classic endpoint accepts API keys only. Geocoding API v4 also accepts an **OAuth 2.0
+access token**, so nobody has to share a key: each person logs in with their own Google
+account and impersonates a service account. On Cloud Run the runtime's own service account
+is used; in CI (e.g. GitHub Actions) set up Workload Identity Federation.
+`uiuifree_gmaps_geocoder::v4` covers v4's **address lookup (forward geocoding) only** —
+v4's reverse geocoding and Place lookup are not in this crate, and the request takes
+`languageCode` and `regionCode`.
+
+**The crate does not fetch tokens.** Pass the headers your auth library produces — for
+example [`google-cloud-auth`](https://crates.io/crates/google-cloud-auth), whose
+`Credentials::headers` already contains `authorization` (and `x-goog-user-project` when a
+quota project is set). Fetch fresh headers per request; the auth library caches and
+refreshes the token. The example below uses `google-cloud-auth` and `http` (add both to
+your dependencies); `google-cloud-auth` needs Rust 1.91+ (this crate itself needs 1.88+):
+
+```rust
+// Inside an async fn returning Result<_, Box<dyn std::error::Error>>.
+use google_cloud_auth::credentials::{impersonated, Builder, CacheableResource};
+use uiuifree_gmaps_geocoder::v4::{most_precise, AddressRequest, Auth, Client};
+
+// Your own login (`gcloud auth application-default login`), impersonating the service account.
+let me = Builder::default().build()?;
+let credentials = impersonated::Builder::from_source_credentials(me)
+    .with_target_principal("geocoder@your-project.iam.gserviceaccount.com")
+    .build()?;
+
+let headers = match credentials.headers(http::Extensions::new()).await? {
+    CacheableResource::New { data, .. } => data,
+    CacheableResource::NotModified => return Err("the auth library returned no headers".into()),
+};
+let results = Client::new()
+    .geocode_address(&Auth::Headers(headers), &AddressRequest::japan("東京都渋谷区渋谷2-24-12"))
+    .await?;
+if let Some(best) = most_precise(&results) {
+    // 35.6579, 139.7040 ROOFTOP
+    println!("{}, {} {}", best.location.latitude, best.location.longitude, best.granularity);
+}
+```
+
+An API key works too: `Auth::ApiKey(key)` sends it in the `X-Goog-Api-Key` header, never in
+the URL. `v4::Client::new()` does not follow redirects, so the key cannot be forwarded to
+another host; if you bring your own client with `with_http_client`, build it with
+`.redirect(reqwest::redirect::Policy::none())` too.
+
+Setting it up on Google Cloud:
+
+- Enable `geocoding-backend.googleapis.com` (the Geocoding API that includes v4) and, for
+  impersonation, `iamcredentials.googleapis.com`.
+- Create a service account **without keys** and give it only
+  `roles/serviceusage.serviceUsageConsumer` on its project. Calls are billed to that project.
+- Give each person (or a group) `roles/iam.serviceAccountTokenCreator` on **the service
+  account itself**, not on the project.
+
+How v4 differs from the classic module:
+
+| | Classic (`GeocodingClient`) | v4 (`v4::Client`) |
+| --- | --- | --- |
+| Auth | API key | API key or OAuth token (`Auth`) |
+| Lookups | forward, reverse, Place ID | forward (`geocode_address`) |
+| Coordinates | `location().lat` / `.lng` | `location.latitude` / `.longitude` |
+| Accuracy | `LocationType` | `Granularity` (`ROOFTOP`, `RANGE_INTERPOLATED`, `GEOMETRIC_CENTER`, `APPROXIMATE`, unknown → `Other`) |
+| `partial_match` | yes | not returned — compare the result's components with your input yourself |
+| No match | `Ok(vec![])` | `Ok(vec![])` |
+| Failures | `Error::Api` with a `status` | `Error::Rpc` with the HTTP status and `google.rpc.Status` |
+
 ## API reference at a glance
 
 | Item | What it does |
@@ -249,6 +322,11 @@ match client.geocode(address).await {
 | `LocationType::precision_rank() / .is_street_level()` | Compare accuracy |
 | `most_precise(&results)` | The most accurate single result |
 | `Error::is_retryable()` | Whether backing off and trying again could help |
+| `v4::Client::new()` / `::with_http_client(reqwest::Client)` / `.with_base_url(url)` | v4 client (10s timeout by default) |
+| `v4::Client::geocode_address(&Auth, &AddressRequest)` | v4 forward geocoding → `Result<Vec<v4::GeocodeResult>, Error>` |
+| `v4::Auth::Headers(HeaderMap)` / `v4::Auth::ApiKey(key)` | OAuth headers from your auth library, or an API key |
+| `v4::AddressRequest::new / japan` + `.language_code / .region_code` | v4 request (`japan` = `languageCode=ja`, `regionCode=jp`) |
+| `v4::GeocodeResult::component(type)` / `v4::most_precise(&results)` | Address component by type / the most accurate result |
 
 ## Behavior: statuses and errors
 
@@ -259,6 +337,9 @@ match client.geocode(address).await {
 | `OVER_QUERY_LIMIT`, `UNKNOWN_ERROR` | `Err(Error::Api)`, `is_retryable() == true` |
 | HTTP 429, HTTP 5xx, timeout, connection failure | `Err(Error::Http)`, `is_retryable() == true` |
 | `REQUEST_DENIED`, `INVALID_REQUEST`, `OVER_DAILY_LIMIT` | `Err(Error::Api)`, `is_retryable() == false` — retrying cannot fix these |
+| v4: HTTP 429, 500, 502, 503, 504 | `Err(Error::Rpc)`, `is_retryable() == true` |
+| v4: other HTTP errors (401 expired token, 403 API not enabled / no permission, 400, a redirect, …) | `Err(Error::Rpc)`, `is_retryable() == false` |
+| v4: request cannot be built (empty address, base URL, malformed API key) | `Err(Error::BuildRequest)`, `is_retryable() == false` — nothing was sent |
 
 - **No retry policy.** Nothing is retried, queued or cached on your behalf; every failure
   reaches you on the first attempt. (`reqwest` below this crate still replays a request the
@@ -269,7 +350,8 @@ match client.geocode(address).await {
   `reqwest` internals yourself.
 - **The API key never appears in an error.** `Error` strips the URL (which carries `key=`)
   from the underlying `reqwest::Error`, and `GeocodingClient`'s `Debug` prints
-  `api_key: "[REDACTED]"`. Logging an `Error` is safe.
+  `api_key: "[REDACTED]"`. Logging an `Error` is safe. In v4 the key and token travel in
+  headers, never in the URL, and `Auth`'s `Debug` prints `[REDACTED]`.
 
 ## Google Maps Platform terms you handle yourself
 
@@ -323,6 +405,12 @@ returns `true` for `OVER_QUERY_LIMIT`, `UNKNOWN_ERROR`, HTTP 429/5xx, timeouts a
 connection failures, and `false` for a bad key, a malformed request or an exhausted daily
 quota. See [Retry it yourself](#retry-it-yourself) for the loop.
 
+### Can I geocode without an API key?
+
+Yes, with the [`v4`](#geocoding-api-v4-no-api-key) module: pass an OAuth token
+(`Auth::Headers`) — for example your own Google login impersonating a service account.
+The classic endpoint accepts API keys only.
+
 ### Can my API key leak through logs?
 
 No. Errors carry no URL (that is where `key=` lives) and `Debug` for the client prints
@@ -349,8 +437,10 @@ Tokio — `reqwest` requires it. The crate itself does not depend on `tokio` dir
 
 ### How do I test code that uses this crate without calling Google?
 
-Point the client at a mock server: `GeocodingClient::new(key).with_base_url(mock.uri())`.
-That is exactly how this crate's own `tests/http.rs` works (wiremock, no network).
+Point the client at a mock server: `GeocodingClient::new(key).with_base_url(mock.uri())`
+(v4: `v4::Client::new().with_base_url(format!("{}/v4/geocode/address", mock.uri()))`).
+That is exactly how this crate's own `tests/http.rs` and `tests/http_v4.rs` work
+(wiremock, no network).
 
 ## Development
 
@@ -379,6 +469,38 @@ They check what a mock cannot: that Google accepts the queries this crate builds
 `japan()` really returns Japanese components, that a Place ID round-trips to the same spot,
 that a real `REQUEST_DENIED` keeps the key out of the error — and that no new response field
 has appeared that the model does not cover.
+
+### Live checks
+
+The values the live checks need go in a git-ignored `.env` at the repository root:
+
+```sh
+# v4: the service account you impersonate with your own Google login (billed to its project)
+GMAPS_TEST_SERVICE_ACCOUNT=geocoder@your-project.iam.gserviceaccount.com
+# classic endpoint: an API key
+GOOGLE_MAPS_API_KEY=xxxx
+```
+
+Load it, then call v4 once with a token from your own login:
+
+```sh
+set -a; . ./.env; set +a
+GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token --impersonate-service-account="$GMAPS_TEST_SERVICE_ACCOUNT")" \
+  cargo run --example geocode_v4 -- "東京都渋谷区渋谷2-24-12"
+```
+
+Your account needs `roles/iam.serviceAccountTokenCreator` on that service account (see
+[Geocoding API v4](#geocoding-api-v4-no-api-key) for the rest of the setup).
+
+The v4 live tests (`tests/live_v4.rs`, `#[ignore]`d like `tests/live.rs`) take the same
+token and check what a mock cannot: that Google accepts the request, that a rejected token
+stays out of the error, that a real response round-trips through `Serialize`, and that no
+new response field has appeared:
+
+```sh
+GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token --impersonate-service-account="$GMAPS_TEST_SERVICE_ACCOUNT")" \
+  cargo test --test live_v4 -- --ignored --nocapture
+```
 
 Contributor and AI-agent notes live in [AGENTS.md](AGENTS.md); a condensed machine-readable
 summary is in [llms.txt](llms.txt).

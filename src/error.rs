@@ -31,7 +31,8 @@ use thiserror::Error;
 #[non_exhaustive]
 pub enum Error {
     /// Transport-level failure from `reqwest`: connection refused, TLS problem, timeout,
-    /// or a non-success HTTP status (429, 5xx, …).
+    /// an undecodable body, or — on the classic endpoint — a non-success HTTP status (429,
+    /// 5xx, …). (In [v4](crate::v4) a non-success status is [`Error::Rpc`].)
     ///
     /// The URL is removed from the wrapped `reqwest::Error` on conversion
     /// (`without_url()`) because it carries the `key=` query parameter. Without that,
@@ -52,6 +53,29 @@ pub enum Error {
         /// Google's `error_message`, when the response carried one.
         message: Option<String>,
     },
+
+    /// [v4](crate::v4) only: Google answered with a non-success HTTP status and a
+    /// `google.rpc.Status` body — for example 401 `UNAUTHENTICATED` (expired token),
+    /// 403 `PERMISSION_DENIED` (API not enabled, no `serviceusage.services.use` on the
+    /// quota project), 429 `RESOURCE_EXHAUSTED` or 503 `UNAVAILABLE`.
+    ///
+    /// `status` is empty when the body was not a `google.rpc.Status` (then `message`
+    /// holds the start of the raw body).
+    #[error("geocoding API v4 error: HTTP {http_status}{}: {message}", if status.is_empty() { String::new() } else { format!(" {status}") })]
+    Rpc {
+        /// The HTTP status code.
+        http_status: u16,
+        /// The `google.rpc.Code` name (`PERMISSION_DENIED`, …).
+        status: String,
+        /// Google's error message.
+        message: String,
+    },
+
+    /// [v4](crate::v4) only: the request could not be built (the address is empty, the base
+    /// URL cannot take a path segment, or the API key is not a valid header value). Nothing
+    /// was sent. Never retryable.
+    #[error("could not build the geocoding request: {0}")]
+    BuildRequest(String),
 }
 
 impl From<reqwest::Error> for Error {
@@ -67,10 +91,13 @@ impl Error {
     /// - [`Error::Http`] — timeouts, connection failures, HTTP 429 and HTTP 5xx.
     /// - [`Error::Api`] — `OVER_QUERY_LIMIT` and `UNKNOWN_ERROR`, the two statuses Google
     ///   itself tells clients to retry with exponential backoff.
+    /// - [`Error::Rpc`] (v4) — HTTP 429, 500, 502, 503 and 504 only (not every 5xx: 501
+    ///   `NOT_IMPLEMENTED` will not change on another attempt).
     ///
     /// Everything else (`REQUEST_DENIED`, `INVALID_REQUEST`, `OVER_DAILY_LIMIT`, a 4xx
-    /// other than 429, a JSON decoding failure) is a configuration or request problem
-    /// that another attempt will not fix.
+    /// other than 429 — including v4's 401 `UNAUTHENTICATED` and 403 `PERMISSION_DENIED` —,
+    /// a JSON decoding failure, [`Error::BuildRequest`]) is a configuration or request
+    /// problem that another attempt will not fix.
     ///
     /// This crate never retries on your behalf, so this is the hook for whatever retry or
     /// queueing layer you already have: back off and try again when it returns `true`,
@@ -85,6 +112,10 @@ impl Error {
                     })
             }
             Error::Api { status, .. } => status.is_retryable(),
+            Error::Rpc { http_status, .. } => {
+                *http_status == 429 || matches!(http_status, 500 | 502 | 503 | 504)
+            }
+            Error::BuildRequest(_) => false,
         }
     }
 }

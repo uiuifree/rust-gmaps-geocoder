@@ -1,2 +1,4 @@
 /target
 /.idea
+# 実 API の確認用の値(サービスアカウント・API キー)。書き方は README の「Live checks」
+/.env
