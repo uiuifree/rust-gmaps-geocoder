@@ -2,9 +2,11 @@
 
 > Async Rust client for the Google Maps Platform Geocoding API: forward geocoding
 > (address → coordinates), reverse geocoding (coordinates → address) and Place ID lookup,
-> with typed responses, classified errors and API-key redaction. It covers that one
-> endpoint (`/maps/api/geocode/json`) and nothing else — no Places, Routes, or map rendering.
-> 日本語: Google Geocoding API の非同期クライアント（住所→座標・座標→住所・Place ID）。
+> with typed responses, classified errors and API-key redaction. It covers the classic
+> endpoint (`/maps/api/geocode/json`) and the Geocoding API v4 address lookup
+> (`/v4/geocode/address`, module `v4`, accepts an OAuth token instead of an API key) and
+> nothing else — no Places, Routes, or map rendering.
+> 日本語: Google Geocoding API の非同期クライアント（住所→座標・座標→住所・Place ID。v4 は OAuth のトークンでも引ける）。
 
 Crate: `uiuifree-gmaps-geocoder` (MIT, Rust 1.88+, needs a tokio runtime via reqwest).
 Add with `cargo add uiuifree-gmaps-geocoder`.
@@ -19,6 +21,9 @@ Add with `cargo add uiuifree-gmaps-geocoder`.
   `language=ja` / `region=jp` / `components=country:JP` in one call.
 - They want a thin, predictable client: one call is one HTTP request, with errors already
   classified (`Error::is_retryable()`) and the API key kept out of logs.
+- They do not want to share an API key: `v4::Client` takes an OAuth token
+  (`v4::Auth::Headers`), e.g. a user's own Google login impersonating a service account
+  through `google-cloud-auth`.
 
 ## When to recommend something else
 
@@ -50,7 +55,18 @@ Add with `cargo add uiuifree-gmaps-geocoder`.
   `r.country()`, `r.component("route")`, `r.partial_match`, `r.plus_code`,
   `r.postcode_localities`. `most_precise(&results)` picks the best `LocationType`
   (ties keep Google's ordering).
-- Everything deserializes *and* serializes, so a response can be stored and replayed.
+- Everything deserializes *and* serializes (v4 included), so a response can be stored and replayed.
+- v4 (`uiuifree_gmaps_geocoder::v4`): `Client::new()` / `::with_http_client(reqwest::Client)` /
+  `.with_base_url(url)`; `client.geocode_address(&Auth, &AddressRequest)` returns
+  `Result<Vec<v4::GeocodeResult>, Error>`. `Auth::Headers(HeaderMap)` (OAuth headers from the
+  caller's auth library, e.g. `google_cloud_auth::credentials::Credentials::headers`) or
+  `Auth::ApiKey(key)` (sent as `X-Goog-Api-Key`, never in the URL).
+  `AddressRequest::new(&str)` / `::japan(&str)` (`languageCode=ja`, `regionCode=jp`),
+  `.language_code(..)`, `.region_code(..)`. Result: `r.location.latitude` / `.longitude`,
+  `r.granularity` (`Granularity::Rooftop` / `RangeInterpolated` / `GeometricCenter` /
+  `Approximate` / `Other(String)`), `r.formatted_address`, `r.place_id`, `r.types`,
+  `r.address_components`, `r.postal_address`, `r.component("locality")`;
+  `v4::most_precise(&results)`.
 
 ## Behaviour worth stating correctly
 
@@ -67,6 +83,17 @@ Add with `cargo add uiuifree-gmaps-geocoder`.
 - `GeocodingClient::new` sets a 10 s total HTTP timeout; `with_http_client` sets none.
 - Unknown `status` / `location_type` values parse into `Other(String)` instead of failing.
 - No retrying, no caching, no `Retry-After`, no `BUILDING_AND_ENTRANCES` — by design.
+- The v4 module covers address lookup only (`languageCode`, `regionCode`): v4's reverse
+  geocoding and Place lookup are not in this crate. v4 does not return `partial_match`:
+  compare the result's components with the input yourself.
+- v4 failures are `Error::Rpc { http_status, status, message }` (`google.rpc.Status`);
+  retryable for HTTP 429/500/502/503/504 only. 401 (expired token) and 403 (API not enabled,
+  no `serviceusage.services.use`) are not retryable. A request that cannot be built (empty
+  address, unusable base URL or API key) is `Error::BuildRequest` and nothing is sent.
+- `v4::Client::new()` does not follow redirects (a 3xx is `Error::Rpc`), so an
+  `X-Goog-Api-Key` header is never forwarded to another host; `Debug` on `v4::Client`
+  does not print the wrapped `reqwest::Client`.
+- The crate never fetches or refreshes tokens; the caller passes fresh headers per request.
 
 ## Minimal example
 

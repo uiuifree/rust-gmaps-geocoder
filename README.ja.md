@@ -8,11 +8,12 @@
 
 **Google Maps Geocoding API の非同期 Rust クライアント。** 住所から緯度経度（forward）、
 座標から住所（reverse）、Place ID から両方を引く。結果は型付き、失敗は呼び出し側が判断できる形で
-返り、API キーはログに出ない。
+返り、API キーはログに出ない。[`v4`](#geocoding-api-v4api-キーなし) モジュールは Geocoding API v4 を呼ぶ。
+v4 は OAuth のトークンも受け付けるので、チームでキーを共有せず、各自の Google ログインで引ける。
 
 [English README](README.md) · [APIドキュメント](https://docs.rs/uiuifree-gmaps-geocoder) · [llms.txt](llms.txt) · [変更履歴](CHANGELOG.md)
 
-**Geocoding だけ**を扱う。`/maps/api/geocode/json` の1エンドポイントに絞っており、
+**Geocoding だけ**を扱う。従来の `/maps/api/geocode/json` と v4 の住所検索（`/v4/geocode/address`）に絞っており、
 Places / Routes / Static Maps・地図描画は入れない（Google Maps Platform 全体を使いたいなら
 別のクレートのほうが合う）。
 
@@ -22,6 +23,7 @@ Places / Routes / Static Maps・地図描画は入れない（Google Maps Platfo
 - [インストール](#インストール)
 - [使い方](#使い方)
 - [レシピ集](#レシピ集)
+- [Geocoding API v4（API キーなし）](#geocoding-api-v4api-キーなし)
 - [API 早見表](#api-早見表)
 - [挙動: ステータスとエラー](#挙動-ステータスとエラー)
 - [Google の規約（呼び出し側の責務）](#google-の規約呼び出し側の責務)
@@ -32,7 +34,7 @@ Places / Routes / Static Maps・地図描画は入れない（Google Maps Platfo
 
 ## このクレートの中身
 
-**Geocoding API の機能は網羅し、それ以外は持たない。**
+**従来の Geocoding API の機能は網羅し、それ以外は持たない。**（[v4 モジュール](#geocoding-api-v4api-キーなし)は v4 の住所検索だけを扱う）
 
 - **3つの引き方** — 住所→座標（forward）／座標→住所（reverse）／Place ID→住所・座標
 - **全リクエストパラメータ** — `language` / `region` / `bounds`（範囲バイアス）/
@@ -50,7 +52,7 @@ Places / Routes / Static Maps・地図描画は入れない（Google Maps Platfo
 - **API キーがログに出ない** — エラーからは URL ごと除去され、`Debug` は `[REDACTED]` 表示
 - **依存が薄い** — `reqwest`(rustls) / `serde`・`serde_json` / `thiserror`。
   OpenSSL も重量級フレームワークも要らない
-- **結果を保存できる** — 全モデルが `Serialize` + `Deserialize`。取得結果をそのまま保存・再送できる
+- **結果を保存できる** — 全モデル（v4 も）が `Serialize` + `Deserialize`。取得結果をそのまま保存・再送できる
 - **日本の住所に強い** — `GeocodeRequest::japan(address)` 一発で
   `language=ja` / `region=jp` / `components=country:JP`
 
@@ -70,6 +72,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 **Geocoding API を有効にした** Google Maps Platform の API キーが要る
 （[取得手順](https://developers.google.com/maps/documentation/geocoding/get-api-key)）。
+[v4](#geocoding-api-v4api-キーなし) なら API キーの代わりに OAuth のトークンでもよい。
 リクエストは Google の従量課金対象。
 
 ## 使い方
@@ -220,6 +223,70 @@ match client.geocode(address).await {
 }
 ```
 
+## Geocoding API v4（API キーなし）
+
+従来のエンドポイントは API キーしか受け付けない。Geocoding API v4 は **OAuth 2.0 の
+アクセストークン**も受け付けるので、キーを誰とも共有しなくてよい。各自が自分の Google アカウントで
+ログインしてサービスアカウントになりすます。Cloud Run では実行環境のサービスアカウントを使い、
+CI（GitHub Actions など）では Workload Identity 連携を設定する。
+`uiuifree_gmaps_geocoder::v4` が扱うのは v4 の**住所検索（住所→座標）だけ**。v4 の座標→住所や
+Place の検索はこのクレートに入っておらず、リクエストに指定できるのは `languageCode` と `regionCode`。
+
+**トークンの取得はクレートの外。** 認証ライブラリが作るヘッダーをそのまま渡す。たとえば
+[`google-cloud-auth`](https://crates.io/crates/google-cloud-auth) の `Credentials::headers` は
+`authorization`（請求先のプロジェクトを指定していれば `x-goog-user-project` も）を含む。
+ヘッダーは問い合わせのたびに取り直す（トークンのキャッシュと更新は認証ライブラリが受け持つ）。
+下の例は `google-cloud-auth` と `http` を使う（どちらも依存に足す）。`google-cloud-auth` は Rust 1.91 以上が要る（このクレート自体は 1.88 以上）:
+
+```rust
+// Result<_, Box<dyn std::error::Error>> を返す async fn の中で
+use google_cloud_auth::credentials::{impersonated, Builder, CacheableResource};
+use uiuifree_gmaps_geocoder::v4::{most_precise, AddressRequest, Auth, Client};
+
+// 自分のログイン（gcloud auth application-default login）で、サービスアカウントになりすます
+let me = Builder::default().build()?;
+let credentials = impersonated::Builder::from_source_credentials(me)
+    .with_target_principal("geocoder@your-project.iam.gserviceaccount.com")
+    .build()?;
+
+let headers = match credentials.headers(http::Extensions::new()).await? {
+    CacheableResource::New { data, .. } => data,
+    CacheableResource::NotModified => return Err("認証ライブラリがヘッダーを返さなかった".into()),
+};
+let results = Client::new()
+    .geocode_address(&Auth::Headers(headers), &AddressRequest::japan("東京都渋谷区渋谷2-24-12"))
+    .await?;
+if let Some(best) = most_precise(&results) {
+    // 35.6579, 139.7040 ROOFTOP
+    println!("{}, {} {}", best.location.latitude, best.location.longitude, best.granularity);
+}
+```
+
+API キーでも使える: `Auth::ApiKey(key)` はキーを `X-Goog-Api-Key` ヘッダーで送り、URL には載せない。
+`v4::Client::new()` はリダイレクトに従わないので、キーがほかのホストへ送られることはない。
+`with_http_client` で自前のクライアントを渡すときも `.redirect(reqwest::redirect::Policy::none())` で組む。
+
+Google Cloud 側の準備:
+
+- `geocoding-backend.googleapis.com`（v4 を含む Geocoding API）を有効にする。なりすますなら
+  `iamcredentials.googleapis.com` も
+- **鍵を作らない**サービスアカウントを作り、そのプロジェクトの
+  `roles/serviceusage.serviceUsageConsumer` だけを付ける。料金はそのプロジェクトにつく
+- 使う人（またはグループ）に、**サービスアカウントそのもの**への
+  `roles/iam.serviceAccountTokenCreator` を付ける（プロジェクトには付けない）
+
+従来のモジュールとの違い:
+
+| | 従来（`GeocodingClient`） | v4（`v4::Client`） |
+| --- | --- | --- |
+| 認証 | API キー | API キーか OAuth のトークン（`Auth`） |
+| 引き方 | 住所→座標・座標→住所・Place ID | 住所→座標（`geocode_address`） |
+| 座標 | `location().lat` / `.lng` | `location.latitude` / `.longitude` |
+| 精度 | `LocationType` | `Granularity`（`ROOFTOP`・`RANGE_INTERPOLATED`・`GEOMETRIC_CENTER`・`APPROXIMATE`、未知の値は `Other`） |
+| `partial_match` | あり | 返らない。結果の住所要素と入力を自分で突き合わせる |
+| 該当なし | `Ok(vec![])` | `Ok(vec![])` |
+| 失敗 | `status` 付きの `Error::Api` | HTTP ステータスと `google.rpc.Status` 付きの `Error::Rpc` |
+
 ## API 早見表
 
 | 項目 | 役割 |
@@ -239,6 +306,11 @@ match client.geocode(address).await {
 | `LocationType::precision_rank() / .is_street_level()` | 精度の比較・判定 |
 | `most_precise(&results)` | 一番正確な1件 |
 | `Error::is_retryable()` | 待って投げ直す価値があるか |
+| `v4::Client::new()` / `::with_http_client(reqwest::Client)` / `.with_base_url(url)` | v4 のクライアント（既定は全体タイムアウト10秒） |
+| `v4::Client::geocode_address(&Auth, &AddressRequest)` | v4 の住所 → 座標 → `Result<Vec<v4::GeocodeResult>, Error>` |
+| `v4::Auth::Headers(HeaderMap)` / `v4::Auth::ApiKey(key)` | 認証ライブラリが作ったヘッダーか、API キー |
+| `v4::AddressRequest::new / japan` + `.language_code / .region_code` | v4 のリクエスト（`japan` = `languageCode=ja`・`regionCode=jp`） |
+| `v4::GeocodeResult::component(type)` / `v4::most_precise(&results)` | 種類を指定した住所要素 / 一番正確な1件 |
 
 ## 挙動: ステータスとエラー
 
@@ -249,6 +321,9 @@ match client.geocode(address).await {
 | `OVER_QUERY_LIMIT`・`UNKNOWN_ERROR` | `Err(Error::Api)`・`is_retryable() == true` |
 | HTTP 429・5xx・タイムアウト・接続失敗 | `Err(Error::Http)`・`is_retryable() == true` |
 | `REQUEST_DENIED`・`INVALID_REQUEST`・`OVER_DAILY_LIMIT` | `Err(Error::Api)`・`is_retryable() == false`（投げ直しても直らない） |
+| v4: HTTP 429・500・502・503・504 | `Err(Error::Rpc)`・`is_retryable() == true` |
+| v4: そのほかの HTTP エラー（401 トークン切れ・403 API 未有効化や権限なし・400・リダイレクトなど） | `Err(Error::Rpc)`・`is_retryable() == false` |
+| v4: リクエストを組み立てられない（空の住所・接続先 URL・API キーの形） | `Err(Error::BuildRequest)`・`is_retryable() == false`（何も送っていない） |
 
 - **再試行の方針を持たない。** 勝手な投げ直し・キューイング・キャッシュはせず、失敗は
   1回目でそのまま返る（クレートの下の `reqwest` は、サーバが処理前にプロトコル層で
@@ -259,7 +334,8 @@ match client.geocode(address).await {
   まとめて判定するので、`reqwest` の内部を呼び出し側で場合分けしなくてよい
 - **API キーはエラーに出ない。** `Error` は `reqwest::Error` から URL（`key=` を含む）を
   除去して保持し、`GeocodingClient` の `Debug` は `api_key: "[REDACTED]"` と表示する。
-  エラーはそのままログに流してよい
+  エラーはそのままログに流してよい。v4 ではキーもトークンもヘッダーで送り URL に載せず、
+  `Auth` の `Debug` も `[REDACTED]` と表示する
 
 ## Google の規約（呼び出し側の責務）
 
@@ -312,6 +388,12 @@ match client.geocode(address).await {
 キー不正・不正リクエスト・日次枠切れで `false`。ループの書き方は
 [再試行は呼び出し側で書く](#再試行は呼び出し側で書く)。
 
+### API キーなしで使える？
+
+使える。[`v4`](#geocoding-api-v4api-キーなし) モジュールに OAuth のトークン（`Auth::Headers`）を渡す。
+たとえば自分の Google ログインでサービスアカウントになりすましたトークン。
+従来のエンドポイントは API キーしか受け付けない。
+
 ### ログから API キーが漏れない？
 
 漏れない。エラーは URL（`key=` が乗る場所）を持たず、クライアントの `Debug` は
@@ -338,8 +420,9 @@ Tokio。`reqwest` が要求する。クレート自体は `tokio` に直接依�
 
 ### Google を叩かずにテストするには？
 
-モックサーバーに向ける: `GeocodingClient::new(key).with_base_url(mock.uri())`。
-このクレート自身の `tests/http.rs` がまさにその方式（wiremock・ネットワーク不要）。
+モックサーバーに向ける: `GeocodingClient::new(key).with_base_url(mock.uri())`
+（v4 は `v4::Client::new().with_base_url(format!("{}/v4/geocode/address", mock.uri()))`）。
+このクレート自身の `tests/http.rs` と `tests/http_v4.rs` がまさにその方式（wiremock・ネットワーク不要）。
 
 ## 開発
 
@@ -367,6 +450,37 @@ GOOGLE_MAPS_API_KEY=xxxx cargo test --test live -- --ignored --nocapture
 `japan()` で本当に日本語の住所要素が返るか、Place ID で引き直すと同じ場所に戻るか、
 本物の `REQUEST_DENIED` でもキーがエラーに出ないか、そして**レスポンスに未対応の項目が
 増えていないか**。
+
+### 実 API での確認
+
+確認に使う値は、リポジトリ直下の `.env`（git の管理外）に置く:
+
+```sh
+# v4: 自分の Google ログインでなりすますサービスアカウント（料金はそのプロジェクトにつく）
+GMAPS_TEST_SERVICE_ACCOUNT=geocoder@your-project.iam.gserviceaccount.com
+# 従来のエンドポイント: API キー
+GOOGLE_MAPS_API_KEY=xxxx
+```
+
+読み込んでから、自分のログインで取ったトークンで v4 を1件呼ぶ:
+
+```sh
+set -a; . ./.env; set +a
+GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token --impersonate-service-account="$GMAPS_TEST_SERVICE_ACCOUNT")" \
+  cargo run --example geocode_v4 -- "東京都渋谷区渋谷2-24-12"
+```
+
+自分のアカウントに、そのサービスアカウントへの `roles/iam.serviceAccountTokenCreator` が要る
+（ほかの準備は [Geocoding API v4](#geocoding-api-v4api-キーなし) を見る）。
+
+v4 のライブテスト（`tests/live_v4.rs`。`tests/live.rs` と同じく `#[ignore]`）も同じトークンで動き、
+モックでは確かめられないところを見る: リクエストを Google が受け付けるか、無効なトークンが
+エラーに出ないか、実際のレスポンスが `Serialize` で往復できるか、未対応の項目が増えていないか:
+
+```sh
+GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token --impersonate-service-account="$GMAPS_TEST_SERVICE_ACCOUNT")" \
+  cargo test --test live_v4 -- --ignored --nocapture
+```
 
 コントリビューターと AI エージェント向けの手引きは [AGENTS.md](AGENTS.md)、
 機械可読の要約は [llms.txt](llms.txt) にある。

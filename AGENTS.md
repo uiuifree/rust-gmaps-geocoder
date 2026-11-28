@@ -5,19 +5,24 @@ AIエージェント・コントリビューター向けの開発ガイド。
 ## プロジェクト概要
 
 Google Maps Platform の Geocoding API（住所→座標・座標→住所・Place ID→住所）だけを扱う非同期クライアント。
-ほかの Maps API（Places / Routes / Static Maps 等）は入れない。
+従来のエンドポイント（API キーのみ）に加え、`v4` モジュールで Geocoding API v4 の住所検索
+（API キーか OAuth のトークン）を扱う。ほかの Maps API（Places / Routes / Static Maps 等）は入れない。
 
 - 依存は `reqwest`（rustls）/ `serde` / `serde_json` / `thiserror` に留める
-- 公開 API は `GeocodingClient` + `GeocodeRequest`（ビルダ）+ 結果型（`GeocodeResult` ほか）に集約する
+- 公開 API は `GeocodingClient` + `GeocodeRequest`（ビルダ）+ 結果型（`GeocodeResult` ほか）に集約する。
+  v4 は `v4` モジュールに閉じる（`v4::Client` / `v4::Auth` / `v4::AddressRequest` / 結果型）
+- **トークンの取得・更新をクレートに入れない**（v4）。呼び出し側が認証ライブラリ
+  （google-cloud-auth など）で作ったヘッダーを `Auth::Headers` で渡す。依存に認証ライブラリを足さない
 - `status` が `OK` / `ZERO_RESULTS` 以外は `Error` にする（成功扱いにしない）
 - **再試行・バックオフ・キャッシュをクレートに入れない**（呼び出し側の領分。
   クレートは `is_retryable()` で分類だけ返す）。`reqwest` 既定のプロトコル NACK 再試行は
   通信の裏方なので残している（止めるなら利用者が `reqwest::retry::never()` で組んだ
   クライアントを `with_http_client` に渡す）
-- API キーはログ・`Debug`・エラー文面に出さない（`[REDACTED]`・URL から `key=` を除去）
+- API キーはログ・`Debug`・エラー文面に出さない（`[REDACTED]`・URL から `key=` を除去）。
+  v4 はキーもトークンもヘッダーで送り、URL に載せない
 - 未知の `status` / `location_type` は `Other(String)` で受ける（前方互換）
 - 既定のテストはネットワーク不要（`wiremock` のモックサーバー + JSON のパース）。
-  実 API を叩くのは `examples/` と `tests/live.rs`（`#[ignore]` 付き）だけで、CI では走らせない
+  実 API を叩くのは `examples/` と `tests/live.rs`・`tests/live_v4.rs`（`#[ignore]` 付き）だけで、CI では走らせない
 
 ## コマンド
 
@@ -28,6 +33,11 @@ cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 GOOGLE_MAPS_API_KEY=... cargo run --example geocode   # 実 API の確認
 GOOGLE_MAPS_API_KEY=... cargo test --test live -- --ignored --nocapture   # 実 API のライブテスト（課金あり）
+# v4 の実 API の確認（課金あり）。値は .env（git の管理外）に置く: GMAPS_TEST_SERVICE_ACCOUNT=<なりすますサービスアカウント>
+set -a; . ./.env; set +a
+export GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token --impersonate-service-account="$GMAPS_TEST_SERVICE_ACCOUNT")"
+cargo run --example geocode_v4
+cargo test --test live_v4 -- --ignored --nocapture   # v4 のライブテスト（課金あり）
 ```
 
 ## 構成
@@ -36,10 +46,14 @@ GOOGLE_MAPS_API_KEY=... cargo test --test live -- --ignored --nocapture   # 実 
 - `src/client.rs` — `GeocodingClient`（HTTP）と `GeocodeRequest`（ビルダ。`japan()` = 日本向け既定）
 - `src/types.rs` — `GeocodeStatus` / `LocationType`（`precision_rank` / `is_street_level`）/ `Component`
 - `src/model.rs` — レスポンスの型・住所要素ヘルパー・`most_precise`
-- `src/error.rs` — `Error`（`is_retryable`）
+- `src/error.rs` — `Error`（`is_retryable`。v4 の失敗は `Rpc` / `BuildRequest`）
+- `src/v4.rs` — Geocoding API v4 の住所検索（`Client` / `Auth` / `AddressRequest` / 結果型 / `Granularity`）
 - `tests/http.rs` — モックサーバーでの結合テスト
+- `tests/http_v4.rs` — v4 のモックサーバーでの結合テスト（パスのエンコード・認証ヘッダー・エラーの分類）
 - `tests/live.rs` — 実 API に対するライブテスト（全て `#[ignore]`。`--ignored` を付けたときだけ走る）
+- `tests/live_v4.rs` — v4 の実 API に対するライブテスト（同上。OAuth のトークンで動く。未対応の項目の検出を含む）
 - `examples/geocode.rs` — 実 API の動作確認
+- `examples/geocode_v4.rs` — v4 の実 API の動作確認（OAuth のトークン）
 - `README.md`（英語・正）/ `README.ja.md`（日本語）/ `llms.txt`（AI 向け要約）
 
 ## ドキュメントの言語

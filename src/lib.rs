@@ -1,6 +1,10 @@
 //! Async Rust client for the [Google Maps Geocoding API][geocoding-api] — and nothing else.
 //!
-//! One endpoint (`/maps/api/geocode/json`), three lookups:
+//! The classic endpoint (`/maps/api/geocode/json`, API key only) has three lookups; the
+//! [`v4`] module covers Geocoding API v4's address lookup, which also accepts an OAuth
+//! token, so a team can geocode with each member's own Google login instead of a shared key.
+//!
+//! Classic endpoint:
 //!
 //! | Lookup | Method |
 //! | --- | --- |
@@ -100,6 +104,9 @@
 //! | `OVER_QUERY_LIMIT`, `UNKNOWN_ERROR` | [`Error::Api`] — worth retrying |
 //! | HTTP 429/5xx, timeout, connection failure | [`Error::Http`] — worth retrying |
 //! | `REQUEST_DENIED`, `INVALID_REQUEST`, `OVER_DAILY_LIMIT` | [`Error::Api`] — retrying will not help |
+//! | v4: HTTP 429, 500, 502, 503, 504 | [`Error::Rpc`] — worth retrying |
+//! | v4: any other non-success status (401, 403, 400, a redirect, …) | [`Error::Rpc`] — retrying will not help |
+//! | v4: empty address, unusable base URL or API key | [`Error::BuildRequest`] — nothing was sent |
 //!
 //! **This crate has no retry policy.** Every failure above reaches you on the first attempt:
 //! backoff, jitter, queueing and quota control belong to the caller, which is where the
@@ -135,6 +142,7 @@ mod client;
 mod error;
 mod model;
 mod types;
+pub mod v4;
 
 pub use client::{GeocodeRequest, GeocodingClient};
 pub use error::Error;
